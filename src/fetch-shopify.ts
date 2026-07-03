@@ -7,7 +7,8 @@ import type { Image, MarketPrice, MoneyAmount, Product, Variant } from './types'
 // response into the flat Product/Variant shapes the generators consume.
 // ---------------------------------------------------------------------------
 
-const API_VERSION = process.env.SHOPIFY_API_VERSION ?? '2025-10';
+// `||` (not `??`) so an unset CI Variable — which arrives as '' — falls back too.
+const API_VERSION = process.env.SHOPIFY_API_VERSION || '2025-10';
 const PAGE_SIZE = 40; // products per page — conservative to stay under query cost.
 
 function requiredEnv(name: string): string {

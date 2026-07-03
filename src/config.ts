@@ -20,7 +20,8 @@ export const MARKETS: Record<string, Market> = {
 };
 
 /** Canonical storefront origin for product <link>s (see .env.example). */
-export const SITE_URL = process.env.SITE_URL ?? 'https://aydier.com';
+// `||` (not `??`) so an unset CI Variable — which arrives as '' — falls back too.
+export const SITE_URL = process.env.SITE_URL || 'https://aydier.com';
 
 /** Store/brand name shown in feed channel headers and used as brand fallback. */
 export const STORE_NAME = 'Aydier Fine Cutlery';
