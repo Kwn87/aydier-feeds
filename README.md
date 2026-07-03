@@ -1,0 +1,118 @@
+# aydier-feeds
+
+Standalone generator for Aydier's **Google Shopping** and **Meta** product feeds.
+It pulls products from the **Shopify Admin API**, writes static XML files to
+`public/`, and a daily **GitHub Actions** job publishes them to fixed
+**GitHub Pages** URLs. No database, no server, no UI — a cron script that runs and exits.
+
+- **Source of truth for prices**: Shopify Markets presentment prices via
+  `productVariant.contextualPricing` → the feed price always equals the price the
+  storefront shows for that market (required for Google's price-match check).
+- **Markets**: US/USD, CA/CAD, GB/GBP (all English). Adding one is config-only —
+  see [Adding a market](#adding-a-market).
+
+## Feeds produced
+
+8 files. Register the **per-market** feeds *or* the **global** feed for a given
+market in the same GMC/Meta account — not both (duplicate item ids).
+
+| File | Platform | Market(s) | Currency |
+|---|---|---|---|
+| `google-us.xml` | Google | US | USD |
+| `google-ca.xml` | Google | CA | CAD |
+| `google-gb.xml` | Google | GB | GBP |
+| `meta-us.xml` | Meta | US | USD |
+| `meta-ca.xml` | Meta | CA | CAD |
+| `meta-gb.xml` | Meta | GB | GBP |
+| `google.xml` | Google | US + CA + GB | per row (`g:feed_label` + currency) |
+| `meta.xml` | Meta | US + CA + GB | per row (id suffixed by country) |
+
+Published URLs follow `https://<github-user>.github.io/aydier-feeds/<file>`, e.g.
+`https://<github-user>.github.io/aydier-feeds/google-us.xml`.
+
+## 1. Create the Shopify custom app
+
+1. Shopify Admin → **Settings → Apps and sales channels → Develop apps → Create an app**.
+2. **Configure Admin API scopes** → enable `read_products` and `read_inventory`.
+3. **Install app**, then reveal the **Admin API access token** (`shpat_…`).
+4. Note the store's `*.myshopify.com` domain (e.g. `ckamit-nc.myshopify.com`).
+
+Each market you feed must be enabled in **Settings → Markets** (that's what makes
+`contextualPricing` return real per-currency prices).
+
+## 2. Run locally
+
+```bash
+cp .env.example .env      # fill SHOPIFY_STORE_DOMAIN + SHOPIFY_ADMIN_ACCESS_TOKEN
+npm install
+npm run generate          # writes public/*.xml and prints per-feed counts
+npm run typecheck         # optional: TypeScript check
+```
+
+Expected output: `✓ google-us.xml — N rows … ok` for each of the 8 feeds.
+
+## 3. Deploy (GitHub Actions + Pages)
+
+1. Create a GitHub repo named **`aydier-feeds`** and push this project.
+2. **Settings → Secrets and variables → Actions → Secrets** — add:
+   - `SHOPIFY_STORE_DOMAIN` = `ckamit-nc.myshopify.com`
+   - `SHOPIFY_ADMIN_ACCESS_TOKEN` = `shpat_…`
+   - *(optional Variables)* `SITE_URL`, `SHOPIFY_API_VERSION`
+3. **Settings → Pages → Build and deployment → Source = GitHub Actions**.
+4. **Actions → Generate product feeds → Run workflow** to publish immediately.
+   Thereafter it runs daily at 03:00 UTC.
+
+## 4. Register the URLs
+
+**Google Merchant Center** → Products → Feeds → Add primary feed → *Scheduled fetch*
+→ paste the feed URL (use `google-us.xml` etc. per country, or `google.xml` if you
+prefer one multi-country feed). Set the fetch time a couple of hours after 03:00 UTC.
+
+**Meta Commerce Manager** → Catalog → Data sources → Add items → *Scheduled feed*
+→ paste `meta-us.xml` (etc.) or `meta.xml`.
+
+*Replacing an existing feed:* point the same GMC/Meta feed at the new GitHub Pages
+URL and remove the old source once the new one ingests cleanly.
+
+## Adding a market
+
+Everything is driven by `src/config.ts`. To add e.g. Germany:
+
+1. **Shopify**: enable the DE market (EUR + price rules) in Settings → Markets.
+2. **Storefront**: add DE to `SUPPORTED_LOCALES` in the Hydrogen app so the
+   `?currency=EUR` link renders EUR.
+3. **This repo** — edit `src/config.ts`:
+   ```ts
+   MARKETS.DE = { country: 'DE', currency: 'EUR', language: 'en' };
+   // add feeds:
+   { id: 'google-de', platform: 'google', markets: ['DE'] },
+   { id: 'meta-de',   platform: 'meta',   markets: ['DE'] },
+   // and append 'DE' to the global feeds' markets arrays.
+   ```
+4. Push. Actions regenerates; `google-de.xml` / `meta-de.xml` appear at fixed URLs.
+
+The Shopify query derives its per-market pricing automatically from `MARKETS`, so
+no query/generator code changes. A market in a **new language** additionally needs
+product translations in Shopify (titles/descriptions come from Shopify).
+
+## Project layout
+
+```
+src/
+  config.ts          markets + feed registry (edit this to add markets/feeds)
+  index.ts           orchestrator: fetch once → generate → write → validate
+  fetch-shopify.ts   Admin GraphQL, pagination, contextualPricing per market
+  types.ts           normalized Product/Variant types
+  generators/
+    catalog.ts       field mapping + Google/Meta field lists
+    google.ts        Google Merchant XML
+    meta.ts          Meta catalog XML
+  lib/
+    xml.ts           RSS 2.0 + g: serializer
+    html.ts          HTML → plain-text description
+    shipping.ts      shipping policy + nested <g:shipping>
+  validate.ts        required-field checks (logs, never blocks)
+.github/workflows/generate-feeds.yml
+```
+
+See [`NOTES.md`](./NOTES.md) for the audit of the reference system this reproduces.

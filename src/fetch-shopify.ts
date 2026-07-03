@@ -1,0 +1,274 @@
+import { MARKETS } from './config';
+import type { Image, MarketPrice, MoneyAmount, Product, Variant } from './types';
+
+// ---------------------------------------------------------------------------
+// Shopify Admin API — fetch all ACTIVE products once, with full pagination and
+// per-market presentment pricing (contextualPricing). Normalizes the raw
+// response into the flat Product/Variant shapes the generators consume.
+// ---------------------------------------------------------------------------
+
+const API_VERSION = process.env.SHOPIFY_API_VERSION ?? '2025-10';
+const PAGE_SIZE = 40; // products per page — conservative to stay under query cost.
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim().length === 0) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value.trim();
+}
+
+// One contextualPricing alias per market, generated from MARKETS so adding a
+// market never requires touching this query. Alias = lowercased country code.
+function pricingAliases(): string {
+  return Object.values(MARKETS)
+    .map(
+      (market) => `        ${market.country.toLowerCase()}: contextualPricing(context: { country: ${market.country} }) {
+          price { amount currencyCode }
+          compareAtPrice { amount currencyCode }
+        }`,
+    )
+    .join('\n');
+}
+
+function buildProductsQuery(): string {
+  return `
+query Products($cursor: String) {
+  products(first: ${PAGE_SIZE}, after: $cursor, query: "status:active") {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+      title
+      handle
+      descriptionHtml
+      productType
+      vendor
+      status
+      category { fullName }
+      featuredImage { url altText }
+      images(first: 10) { nodes { url altText } }
+      variants(first: 100) {
+        nodes {
+          id
+          title
+          sku
+          barcode
+          inventoryQuantity
+          inventoryPolicy
+          inventoryItem { tracked measurement { weight { value unit } } }
+          image { url altText }
+          selectedOptions { name value }
+          price
+          compareAtPrice
+${pricingAliases()}
+        }
+      }
+    }
+  }
+}`;
+}
+
+// ---- Raw response shapes (only what we read) ------------------------------
+
+interface RawMoney {
+  amount: string;
+  currencyCode: string;
+}
+interface RawContextualPrice {
+  price: RawMoney | null;
+  compareAtPrice: RawMoney | null;
+}
+interface RawImage {
+  url: string;
+  altText: string | null;
+}
+interface RawVariant {
+  id: string;
+  title: string;
+  sku: string | null;
+  barcode: string | null;
+  inventoryQuantity: number | null;
+  inventoryPolicy: string;
+  inventoryItem: {
+    tracked: boolean;
+    measurement: { weight: { value: number; unit: string } | null } | null;
+  } | null;
+  image: RawImage | null;
+  selectedOptions: Array<{ name: string; value: string }>;
+  price: string | null;
+  compareAtPrice: string | null;
+  [marketAlias: string]: unknown; // us/ca/gb contextualPricing aliases
+}
+interface RawProduct {
+  id: string;
+  title: string;
+  handle: string;
+  descriptionHtml: string | null;
+  productType: string | null;
+  vendor: string | null;
+  status: string;
+  category: { fullName: string | null } | null;
+  featuredImage: RawImage | null;
+  images: { nodes: RawImage[] };
+  variants: { nodes: RawVariant[] };
+}
+interface ProductsResponse {
+  data?: {
+    products: {
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      nodes: RawProduct[];
+    };
+  };
+  errors?: Array<{ message: string; extensions?: { code?: string } }>;
+}
+
+// ---- Normalization --------------------------------------------------------
+
+function numericId(gid: string): string {
+  return gid.split('/').pop() ?? gid;
+}
+
+function toGrams(weight: { value: number; unit: string } | null | undefined): number | null {
+  if (!weight || !weight.value || weight.value <= 0) return null;
+  switch (weight.unit) {
+    case 'GRAMS':
+      return Math.round(weight.value);
+    case 'KILOGRAMS':
+      return Math.round(weight.value * 1000);
+    case 'POUNDS':
+      return Math.round(weight.value * 453.592);
+    case 'OUNCES':
+      return Math.round(weight.value * 28.3495);
+    default:
+      return null;
+  }
+}
+
+function toMoney(raw: RawMoney | null): MoneyAmount | null {
+  if (!raw || raw.amount === null || raw.amount === undefined) return null;
+  return { amount: raw.amount, currencyCode: raw.currencyCode };
+}
+
+function normalizeVariant(raw: RawVariant): Variant {
+  const pricesByCountry: Record<string, MarketPrice> = {};
+  for (const market of Object.values(MARKETS)) {
+    const alias = market.country.toLowerCase();
+    const ctx = raw[alias] as RawContextualPrice | null | undefined;
+    pricesByCountry[market.country] = {
+      price: toMoney(ctx?.price ?? null),
+      compareAtPrice: toMoney(ctx?.compareAtPrice ?? null),
+    };
+  }
+  return {
+    id: numericId(raw.id),
+    gid: raw.id,
+    title: raw.title,
+    sku: raw.sku,
+    barcode: raw.barcode,
+    inventoryQuantity: raw.inventoryQuantity,
+    inventoryPolicy: raw.inventoryPolicy,
+    tracked: raw.inventoryItem?.tracked ?? false,
+    weightGrams: toGrams(raw.inventoryItem?.measurement?.weight),
+    image: raw.image ? { url: raw.image.url, altText: raw.image.altText } : null,
+    selectedOptions: raw.selectedOptions ?? [],
+    pricesByCountry,
+  };
+}
+
+function normalizeProduct(raw: RawProduct): Product {
+  const images: Image[] = (raw.images?.nodes ?? []).map((i) => ({ url: i.url, altText: i.altText }));
+  return {
+    id: numericId(raw.id),
+    gid: raw.id,
+    title: raw.title,
+    handle: raw.handle,
+    descriptionHtml: raw.descriptionHtml ?? '',
+    productType: raw.productType,
+    vendor: raw.vendor,
+    status: raw.status,
+    categoryFullName: raw.category?.fullName ?? null,
+    featuredImage: raw.featuredImage
+      ? { url: raw.featuredImage.url, altText: raw.featuredImage.altText }
+      : null,
+    images,
+    variants: (raw.variants?.nodes ?? []).map(normalizeVariant),
+  };
+}
+
+// ---- Transport ------------------------------------------------------------
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runQuery(
+  endpoint: string,
+  token: string,
+  query: string,
+  cursor: string | null,
+): Promise<ProductsResponse['data']> {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': token,
+      },
+      body: JSON.stringify({ query, variables: { cursor } }),
+    });
+
+    // 429 / 5xx → back off and retry.
+    if (response.status === 429 || response.status >= 500) {
+      if (attempt === maxAttempts) {
+        throw new Error(`Shopify API HTTP ${response.status} after ${maxAttempts} attempts`);
+      }
+      await sleep(attempt * 2000);
+      continue;
+    }
+    if (!response.ok) {
+      throw new Error(`Shopify API HTTP ${response.status}: ${await response.text()}`);
+    }
+
+    const json = (await response.json()) as ProductsResponse;
+    const throttled = json.errors?.some((e) => e.extensions?.code === 'THROTTLED');
+    if (throttled) {
+      if (attempt === maxAttempts) {
+        throw new Error('Shopify API throttled after max retries');
+      }
+      await sleep(attempt * 2000);
+      continue;
+    }
+    if (json.errors && json.errors.length > 0) {
+      throw new Error(`Shopify GraphQL errors: ${json.errors.map((e) => e.message).join('; ')}`);
+    }
+    if (!json.data) {
+      throw new Error('Shopify API returned no data');
+    }
+    return json.data;
+  }
+  throw new Error('Unreachable: exhausted retry loop');
+}
+
+/** Fetch every ACTIVE product with per-market presentment pricing. */
+export async function fetchAllProducts(): Promise<Product[]> {
+  const domain = requiredEnv('SHOPIFY_STORE_DOMAIN').replace(/^https?:\/\//, '');
+  const token = requiredEnv('SHOPIFY_ADMIN_ACCESS_TOKEN');
+  const endpoint = `https://${domain}/admin/api/${API_VERSION}/graphql.json`;
+  const query = buildProductsQuery();
+
+  const products: Product[] = [];
+  let cursor: string | null = null;
+  let hasNext = true;
+
+  while (hasNext) {
+    const data = await runQuery(endpoint, token, query, cursor);
+    const page = data!.products;
+    for (const node of page.nodes) {
+      products.push(normalizeProduct(node));
+    }
+    hasNext = page.pageInfo.hasNextPage;
+    cursor = page.pageInfo.endCursor;
+    if (hasNext) await sleep(500); // gentle pacing between pages
+  }
+
+  return products;
+}
