@@ -5,7 +5,6 @@ import {
   SITE_URL,
 } from '../config';
 import { stripHtml } from '../lib/html';
-import { buildShipping } from '../lib/shipping';
 import type { FeedField, FeedItem } from '../lib/xml';
 import type { FeedConfig, Market, MoneyAmount, Platform, Product, Variant } from '../types';
 
@@ -33,7 +32,6 @@ export const GOOGLE_FIELDS: FeedField[] = [
   { key: 'google_product_category', outputPath: 'g:google_product_category' },
   { key: 'product_type', outputPath: 'g:product_type' },
   { key: 'shipping_weight', outputPath: 'g:shipping_weight' },
-  { key: 'shipping', outputPath: 'g:shipping' },
   { key: 'feed_label', outputPath: 'g:feed_label' },
   { key: 'content_language', outputPath: 'g:content_language' },
 ];
@@ -164,7 +162,6 @@ export function buildFeedItem(
   item.google_product_category = product.categoryFullName ?? DEFAULT_GOOGLE_CATEGORY;
   if (product.productType) item.product_type = product.productType;
   if (variant.weightGrams) item.shipping_weight = `${variant.weightGrams} g`;
-  item.shipping = buildShipping(market.country, market.currency);
   item.feed_label = market.country;
   item.content_language = market.language;
   return item;
