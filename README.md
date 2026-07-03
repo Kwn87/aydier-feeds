@@ -30,20 +30,28 @@ market in the same GMC/Meta account — not both (duplicate item ids).
 Published URLs follow `https://<github-user>.github.io/aydier-feeds/<file>`, e.g.
 `https://<github-user>.github.io/aydier-feeds/google-us.xml`.
 
-## 1. Create the Shopify custom app
+## 1. Create the Shopify app (Dev Dashboard)
 
-1. Shopify Admin → **Settings → Apps and sales channels → Develop apps → Create an app**.
-2. **Configure Admin API scopes** → enable `read_products` and `read_inventory`.
-3. **Install app**, then reveal the **Admin API access token** (`shpat_…`).
-4. Note the store's `*.myshopify.com` domain (e.g. `ckamit-nc.myshopify.com`).
+New custom apps can no longer be created in the Shopify admin — use the
+[Dev Dashboard](https://dev.shopify.com):
 
-Each market you feed must be enabled in **Settings → Markets** (that's what makes
-`contextualPricing` return real per-currency prices).
+1. **Dev Dashboard → Apps → Create app** → name it (e.g. `Aydier Feeds`).
+2. Add **Admin API access scopes** `read_products` + `read_inventory`, then
+   **release a version**.
+3. **Install** the app on the Aydier store.
+4. Open the app's **Settings** → copy **Client ID** and **Client secret**.
+
+The generator exchanges those for a fresh 24h token each run (client credentials
+grant), so there is no token to rotate. The app and store must be in the **same
+Dev Dashboard organization**, or the grant returns `shop_not_permitted`.
+
+Each market you feed must also be enabled in **Settings → Markets** (that's what
+makes `contextualPricing` return real per-currency prices).
 
 ## 2. Run locally
 
 ```bash
-cp .env.example .env      # fill SHOPIFY_STORE_DOMAIN + SHOPIFY_ADMIN_ACCESS_TOKEN
+cp .env.example .env      # fill SHOPIFY_STORE_DOMAIN + SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET
 npm install
 npm run generate          # writes public/*.xml and prints per-feed counts
 npm run typecheck         # optional: TypeScript check
@@ -56,7 +64,8 @@ Expected output: `✓ google-us.xml — N rows … ok` for each of the 8 feeds.
 1. Create a GitHub repo named **`aydier-feeds`** and push this project.
 2. **Settings → Secrets and variables → Actions → Secrets** — add:
    - `SHOPIFY_STORE_DOMAIN` = `ckamit-nc.myshopify.com`
-   - `SHOPIFY_ADMIN_ACCESS_TOKEN` = `shpat_…`
+   - `SHOPIFY_CLIENT_ID` = your Dev Dashboard app Client ID
+   - `SHOPIFY_CLIENT_SECRET` = your Dev Dashboard app Client secret
    - *(optional Variables)* `SITE_URL`, `SHOPIFY_API_VERSION`
 3. **Settings → Pages → Build and deployment → Source = GitHub Actions**.
 4. **Actions → Generate product feeds → Run workflow** to publish immediately.

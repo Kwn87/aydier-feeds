@@ -249,10 +249,43 @@ async function runQuery(
   throw new Error('Unreachable: exhausted retry loop');
 }
 
+// Resolve an Admin API access token. Prefers a static token (legacy admin custom
+// apps, or a manual override); otherwise runs the client credentials grant with a
+// Dev Dashboard app's client id + secret. Dev Dashboard tokens live only 24h, so a
+// fresh one is minted at the start of every run.
+async function getAccessToken(domain: string): Promise<string> {
+  const staticToken = process.env.SHOPIFY_ADMIN_ACCESS_TOKEN?.trim();
+  if (staticToken) return staticToken;
+
+  const clientId = requiredEnv('SHOPIFY_CLIENT_ID');
+  const clientSecret = requiredEnv('SHOPIFY_CLIENT_SECRET');
+  const response = await fetch(`https://${domain}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: clientId,
+      client_secret: clientSecret,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Client credentials grant failed (HTTP ${response.status}): ${await response.text()}\n` +
+        'Ensure the Dev Dashboard app is installed on this store and that the app and store ' +
+        'are in the same organization (otherwise Shopify returns shop_not_permitted).',
+    );
+  }
+  const json = (await response.json()) as { access_token?: string };
+  if (!json.access_token) {
+    throw new Error(`Client credentials grant returned no access_token: ${JSON.stringify(json)}`);
+  }
+  return json.access_token;
+}
+
 /** Fetch every ACTIVE product with per-market presentment pricing. */
 export async function fetchAllProducts(): Promise<Product[]> {
   const domain = requiredEnv('SHOPIFY_STORE_DOMAIN').replace(/^https?:\/\//, '');
-  const token = requiredEnv('SHOPIFY_ADMIN_ACCESS_TOKEN');
+  const token = await getAccessToken(domain);
   const endpoint = `https://${domain}/admin/api/${API_VERSION}/graphql.json`;
   const query = buildProductsQuery();
 
