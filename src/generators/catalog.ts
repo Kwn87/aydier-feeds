@@ -1,9 +1,5 @@
-import {
-  BRAND_FALLBACK,
-  DEFAULT_GOOGLE_CATEGORY,
-  MARKETS,
-  SITE_URL,
-} from '../config';
+import { BRAND_FALLBACK, MARKETS, SITE_URL } from '../config';
+import { googleProductCategory } from '../lib/category';
 import { stripHtml } from '../lib/html';
 import { customLabel0, customLabel1 } from '../lib/labels';
 import type { FeedField, FeedItem } from '../lib/xml';
@@ -164,7 +160,7 @@ export function buildFeedItem(
   item.brand = product.vendor && product.vendor.length > 0 ? product.vendor : BRAND_FALLBACK;
   if (variant.barcode) item.gtin = variant.barcode;
   item.identifier_exists = variant.barcode ? 'yes' : 'no';
-  item.google_product_category = product.categoryFullName ?? DEFAULT_GOOGLE_CATEGORY;
+  item.google_product_category = googleProductCategory(product.categoryFullName);
   if (product.productType) item.product_type = product.productType;
   const label0 = customLabel0(product);
   if (label0) item.custom_label_0 = label0;
