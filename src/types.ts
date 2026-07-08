@@ -69,6 +69,8 @@ export interface Product {
   handle: string;
   descriptionHtml: string;
   productType: string | null;
+  /** Shopify product tags (used to derive knife type, set, and material labels). */
+  tags: string[];
   vendor: string | null;
   status: string;
   /** Shopify taxonomy category full path (Google-aligned), or null. */

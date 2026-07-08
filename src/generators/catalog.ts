@@ -5,6 +5,7 @@ import {
   SITE_URL,
 } from '../config';
 import { stripHtml } from '../lib/html';
+import { customLabel0, customLabel1 } from '../lib/labels';
 import type { FeedField, FeedItem } from '../lib/xml';
 import type { FeedConfig, Market, MoneyAmount, Platform, Product, Variant } from '../types';
 
@@ -31,6 +32,8 @@ export const GOOGLE_FIELDS: FeedField[] = [
   { key: 'identifier_exists', outputPath: 'g:identifier_exists' },
   { key: 'google_product_category', outputPath: 'g:google_product_category' },
   { key: 'product_type', outputPath: 'g:product_type' },
+  { key: 'custom_label_0', outputPath: 'g:custom_label_0' },
+  { key: 'custom_label_1', outputPath: 'g:custom_label_1' },
   { key: 'shipping_weight', outputPath: 'g:shipping_weight' },
   { key: 'feed_label', outputPath: 'g:feed_label' },
   { key: 'content_language', outputPath: 'g:content_language' },
@@ -52,6 +55,8 @@ export const META_FIELDS: FeedField[] = [
   { key: 'gtin', outputPath: 'g:gtin' },
   { key: 'google_product_category', outputPath: 'g:google_product_category' },
   { key: 'product_type', outputPath: 'g:product_type' },
+  { key: 'custom_label_0', outputPath: 'g:custom_label_0' },
+  { key: 'custom_label_1', outputPath: 'g:custom_label_1' },
 ];
 
 // The Shopify default single-option axis ("Title" = "Default Title"/"Default")
@@ -161,6 +166,10 @@ export function buildFeedItem(
   item.identifier_exists = variant.barcode ? 'yes' : 'no';
   item.google_product_category = product.categoryFullName ?? DEFAULT_GOOGLE_CATEGORY;
   if (product.productType) item.product_type = product.productType;
+  const label0 = customLabel0(product);
+  if (label0) item.custom_label_0 = label0;
+  const label1 = customLabel1(product);
+  if (label1) item.custom_label_1 = label1;
   if (variant.weightGrams) item.shipping_weight = `${variant.weightGrams} g`;
   item.feed_label = market.country;
   item.content_language = market.language;

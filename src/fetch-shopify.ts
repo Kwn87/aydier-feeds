@@ -43,6 +43,7 @@ query Products($cursor: String) {
       handle
       descriptionHtml
       productType
+      tags
       vendor
       status
       category { fullName }
@@ -106,6 +107,7 @@ interface RawProduct {
   handle: string;
   descriptionHtml: string | null;
   productType: string | null;
+  tags: string[];
   vendor: string | null;
   status: string;
   category: { fullName: string | null } | null;
@@ -185,6 +187,7 @@ function normalizeProduct(raw: RawProduct): Product {
     handle: raw.handle,
     descriptionHtml: raw.descriptionHtml ?? '',
     productType: raw.productType,
+    tags: raw.tags ?? [],
     vendor: raw.vendor,
     status: raw.status,
     categoryFullName: raw.category?.fullName ?? null,
