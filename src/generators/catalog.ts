@@ -104,11 +104,17 @@ function productLink(
   return `${SITE_URL}/products/${product.handle}?${params.toString()}`;
 }
 
-function additionalImages(product: Product, primaryUrl: string | null): string[] | null {
-  const rest = product.images
-    .filter((image) => image.url !== primaryUrl)
-    .slice(0, 9) // Meta hard-caps additional images at 9.
-    .map((image) => image.url);
+// The variant's own image (e.g. a size visual) leads the additional images, so
+// it stays attached to its row without becoming the main image.
+function additionalImages(
+  product: Product,
+  primaryUrl: string | null,
+  variantUrl: string | null,
+): string[] | null {
+  const urls = [variantUrl, ...product.images.map((image) => image.url)].filter(
+    (url): url is string => Boolean(url) && url !== primaryUrl,
+  );
+  const rest = [...new Set(urls)].slice(0, 9); // Meta hard-caps additional images at 9.
   return rest.length > 0 ? rest : null;
 }
 
@@ -143,7 +149,10 @@ export function buildFeedItem(
     ctx.multiMarket && ctx.platform === 'meta' ? `${baseId}_${market.country}` : baseId;
 
   const detail = ctx.multiVariant ? variantDetail(variant) : '';
-  const primary = variant.image ?? product.featuredImage ?? product.images[0] ?? null;
+  // Main image = the product's featured studio photo, never the variant image:
+  // variant images can be size visuals with dimensions written on them, and
+  // Google rejects text overlays on the main image (image_link).
+  const primary = product.featuredImage ?? product.images[0] ?? variant.image ?? null;
 
   const item: FeedItem = {};
   item.id = id;
@@ -152,7 +161,11 @@ export function buildFeedItem(
   item.description = stripHtml(product.descriptionHtml) || product.title;
   item.link = productLink(product, variant, market, ctx.multiVariant);
   if (primary) item.image_link = primary.url;
-  item.additional_image_link = additionalImages(product, primary?.url ?? null);
+  item.additional_image_link = additionalImages(
+    product,
+    primary?.url ?? null,
+    variant.image?.url ?? null,
+  );
   if (displayPrice) item.price = formatMoney(displayPrice);
   if (salePrice) item.sale_price = formatMoney(salePrice);
   item.availability = availability(variant);
