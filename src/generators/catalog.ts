@@ -197,6 +197,7 @@ export function assembleItems(products: Product[], feed: FeedConfig): FeedItem[]
     const multiVariant = hasRealVariants(product);
     for (const variant of product.variants) {
       for (const market of markets) {
+        if (market.excludeProduct?.(product)) continue;
         items.push(
           buildFeedItem(product, variant, market, {
             multiVariant,

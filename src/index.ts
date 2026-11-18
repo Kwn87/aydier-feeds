@@ -59,8 +59,15 @@ async function main(): Promise<void> {
 
     const result = validateFeed(items, feed.platform);
     totalIncomplete += result.incomplete;
-    const expected =
-      products.reduce((sum, p) => sum + p.variants.length, 0) * feed.markets.length;
+    const expected = feed.markets.reduce((total, key) => {
+      const market = MARKETS[key];
+      return (
+        total +
+        products
+          .filter((p) => !market?.excludeProduct?.(p))
+          .reduce((sum, p) => sum + p.variants.length, 0)
+      );
+    }, 0);
 
     const flag = result.incomplete > 0 ? `⚠ ${result.incomplete} incomplete` : 'ok';
     console.log(

@@ -11,6 +11,11 @@ export interface Market {
   currency: string;
   /** Content language for title/description, e.g. 'en'. */
   language: string;
+  /**
+   * Products that must never be listed in this market (legal or shipping
+   * restriction), e.g. knives in the UK. Omitted = every product is listed.
+   */
+  excludeProduct?: (product: Product) => boolean;
 }
 
 /**

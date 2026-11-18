@@ -1,4 +1,8 @@
-import type { FeedConfig, Market } from './types';
+import type { FeedConfig, Market, Product } from './types';
+
+/** Every knife and knife set carries this Shopify tag (39/39 on 2026-11-18). */
+const KNIFE_TAG = 'Kitchen Knife';
+const isKnife = (product: Product): boolean => product.tags.includes(KNIFE_TAG);
 
 // ---------------------------------------------------------------------------
 // Central configuration — the single source of truth for markets and feeds.
@@ -16,7 +20,10 @@ import type { FeedConfig, Market } from './types';
 export const MARKETS: Record<string, Market> = {
   US: { country: 'US', currency: 'USD', language: 'en' },
   CA: { country: 'CA', currency: 'CAD', language: 'en' },
-  GB: { country: 'GB', currency: 'GBP', language: 'en' },
+  // UK: knives cannot be sold or shipped there (import restrictions); every
+  // other product (cutting boards, …) can. Note the Shopify "United Kingdom"
+  // market must be ACTIVE for those GB rows to be purchasable.
+  GB: { country: 'GB', currency: 'GBP', language: 'en', excludeProduct: isKnife },
 };
 
 /** Canonical storefront origin for product <link>s (see .env.example). */
