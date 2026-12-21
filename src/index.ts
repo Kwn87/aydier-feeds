@@ -5,6 +5,8 @@ import { FEEDS, MARKETS } from './config';
 import { fetchAllProducts } from './fetch-shopify';
 import { buildGoogleFeed } from './generators/google';
 import { buildMetaFeed } from './generators/meta';
+import { buildOpenAiFeed } from './generators/openai';
+import type { FeedItem } from './lib/xml';
 import { validateFeed } from './validate';
 
 // Minimal .env loader (no dependency). Reads KEY=VALUE lines from ./.env if
@@ -52,10 +54,18 @@ async function main(): Promise<void> {
 
   let totalIncomplete = 0;
   for (const feed of FEEDS) {
-    const { xml, items } =
-      feed.platform === 'google' ? buildGoogleFeed(products, feed) : buildMetaFeed(products, feed);
+    let fileName = `${feed.id}.xml`;
+    let content: string;
+    let items: FeedItem[];
+    if (feed.platform === 'openai') {
+      fileName = `${feed.id}.csv`;
+      ({ csv: content, items } = buildOpenAiFeed(products, feed));
+    } else {
+      ({ xml: content, items } =
+        feed.platform === 'google' ? buildGoogleFeed(products, feed) : buildMetaFeed(products, feed));
+    }
 
-    writeFileSync(join(OUT_DIR, `${feed.id}.xml`), xml, 'utf8');
+    writeFileSync(join(OUT_DIR, fileName), content, 'utf8');
 
     const result = validateFeed(items, feed.platform);
     totalIncomplete += result.incomplete;
@@ -64,7 +74,7 @@ async function main(): Promise<void> {
 
     const flag = result.incomplete > 0 ? `⚠ ${result.incomplete} incomplete` : 'ok';
     console.log(
-      `✓ ${feed.id}.xml — ${result.total} rows (expected ~${expected}) — ${flag}`,
+      `✓ ${fileName} — ${result.total} rows (expected ~${expected}) — ${flag}`,
     );
     for (const sample of result.samples) console.log(`    ${sample}`);
   }

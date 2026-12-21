@@ -27,6 +27,10 @@ export const SITE_URL = process.env.SITE_URL || 'https://aydier.com';
 export const STORE_NAME = 'Aydier Fine Cutlery';
 export const BRAND_FALLBACK = 'Aydier';
 
+/** Seller name and return terms for the OpenAI feed (source: /pages/returns). */
+export const OPENAI_SELLER_NAME = 'Aydier';
+export const RETURN_POLICY = { days: 30, url: 'https://aydier.com/pages/returns' };
+
 /**
  * Google product category applied when a product has no Shopify taxonomy
  * category. Shopify's taxonomy is Google-aligned, so category.fullName is passed
@@ -36,9 +40,9 @@ export const DEFAULT_GOOGLE_CATEGORY =
   'Home & Garden > Kitchen & Dining > Kitchen Tools & Utensils > Kitchen Knives';
 
 /**
- * The feeds to generate. 8 files total: 6 per-market (one currency each, clean
+ * The feeds to generate. 9 files total: 6 per-market (one currency each, clean
  * to register as per-country feeds in GMC) and 2 global multi-market files
- * (all markets in one file). Register the per-market feeds OR the global one for
+ * (all markets in one file), plus 1 OpenAI CSV. Register the per-market feeds OR the global one for
  * a given market in the same GMC/Meta account — not both (duplicate item ids).
  */
 export const FEEDS: FeedConfig[] = [
@@ -52,4 +56,6 @@ export const FEEDS: FeedConfig[] = [
   // Global multi-market: all markets in one file, per-row feed_label + currency.
   { id: 'google', platform: 'google', markets: ['US', 'CA', 'GB'] },
   { id: 'meta', platform: 'meta', markets: ['US', 'CA', 'GB'] },
+  // ChatGPT (OpenAI): CSV, US only — its standard upload targets the US.
+  { id: 'openai-us', platform: 'openai', markets: ['US'] },
 ];

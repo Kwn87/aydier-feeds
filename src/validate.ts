@@ -26,6 +26,17 @@ const REQUIRED_FIELDS: Record<Platform, string[]> = {
     'condition',
     'brand',
   ],
+  openai: [
+    'item_id',
+    'title',
+    'description',
+    'url',
+    'brand',
+    'seller_name',
+    'image_url',
+    'availability',
+    'price',
+  ],
 };
 
 export interface ValidationResult {
@@ -49,7 +60,7 @@ export function validateFeed(items: FeedItem[], platform: Platform): ValidationR
     if (missing.length > 0) {
       incomplete++;
       if (samples.length < 5) {
-        const id = typeof item.id === 'string' ? item.id : '?';
+        const id = String(item.id ?? item.item_id ?? '?');
         samples.push(`${id}: missing ${missing.join(', ')}`);
       }
     }

@@ -78,13 +78,13 @@ function variantDetail(variant: Variant): string {
     .join(' / ');
 }
 
-function formatMoney(money: MoneyAmount): string {
+export function formatMoney(money: MoneyAmount): string {
   // Google/Meta expect "<amount> <currency>", e.g. "49.99 USD". Shopify returns
   // amounts like "72.0" for CAD → toFixed(2) normalizes to "72.00".
   return `${Number(money.amount).toFixed(2)} ${money.currencyCode}`;
 }
 
-function availability(variant: Variant): string {
+export function availability(variant: Variant): string {
   if (!variant.tracked) return 'in_stock';
   if (variant.inventoryPolicy === 'CONTINUE') return 'in_stock';
   return (variant.inventoryQuantity ?? 0) > 0 ? 'in_stock' : 'out_of_stock';

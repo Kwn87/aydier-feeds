@@ -1,7 +1,7 @@
 // Shared domain types. `fetch-shopify.ts` normalizes the raw Admin API response
 // into these flat shapes so generators never touch GraphQL structures.
 
-export type Platform = 'google' | 'meta';
+export type Platform = 'google' | 'meta' | 'openai';
 
 /** A target market: one country + its presentment currency + content language. */
 export interface Market {
@@ -18,7 +18,7 @@ export interface Market {
  * multi-market file (one row per market with per-row g:feed_label + currency).
  */
 export interface FeedConfig {
-  /** Output filename (without .xml) and feed slug, e.g. 'google-us'. */
+  /** Output filename (without extension) and feed slug, e.g. 'google-us'. */
   id: string;
   platform: Platform;
   /** Keys into MARKETS. */

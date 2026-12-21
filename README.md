@@ -13,7 +13,7 @@ It pulls products from the **Shopify Admin API**, writes static XML files to
 
 ## Feeds produced
 
-8 files. Register the **per-market** feeds *or* the **global** feed for a given
+9 files. Register the **per-market** feeds *or* the **global** feed for a given
 market in the same GMC/Meta account — not both (duplicate item ids).
 
 | File | Platform | Market(s) | Currency |
@@ -26,6 +26,7 @@ market in the same GMC/Meta account — not both (duplicate item ids).
 | `meta-gb.xml` | Meta | GB | GBP |
 | `google.xml` | Google | US + CA + GB | per row (`g:feed_label` + currency) |
 | `meta.xml` | Meta | US + CA + GB | per row (id suffixed by country) |
+| `openai-us.csv` | OpenAI (ChatGPT) | US | USD |
 
 Published URLs follow `https://<github-user>.github.io/aydier-feeds/<file>`, e.g.
 `https://<github-user>.github.io/aydier-feeds/google-us.xml`.
@@ -57,7 +58,7 @@ npm run generate          # writes public/*.xml and prints per-feed counts
 npm run typecheck         # optional: TypeScript check
 ```
 
-Expected output: `✓ google-us.xml — N rows … ok` for each of the 8 feeds.
+Expected output: `✓ google-us.xml — N rows … ok` for each of the 9 feeds.
 
 ## 3. Deploy (GitHub Actions + Pages)
 
