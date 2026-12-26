@@ -8,12 +8,13 @@ It pulls products from the **Shopify Admin API**, writes static XML files to
 - **Source of truth for prices**: Shopify Markets presentment prices via
   `productVariant.contextualPricing` → the feed price always equals the price the
   storefront shows for that market (required for Google's price-match check).
-- **Markets**: US/USD, CA/CAD, GB/GBP (all English). Adding one is config-only —
+- **Markets**: US/USD, CA/CAD, GB/GBP, plus one Google feed per local currency
+  (`LOCAL_CURRENCY_MARKETS`), all in English. Adding one is config-only —
   see [Adding a market](#adding-a-market).
 
 ## Feeds produced
 
-9 files. Register the **per-market** feeds *or* the **global** feed for a given
+9 core files, plus the local-currency Google feeds below. Register the **per-market** feeds *or* the **global** feed for a given
 market in the same GMC/Meta account — not both (duplicate item ids).
 
 | File | Platform | Market(s) | Currency |
@@ -27,6 +28,14 @@ market in the same GMC/Meta account — not both (duplicate item ids).
 | `google.xml` | Google | US + CA + GB | per row (`g:feed_label` + currency) |
 | `meta.xml` | Meta | US + CA + GB | per row (id suffixed by country) |
 | `openai-us.csv` | OpenAI (ChatGPT) | US | USD |
+
+**Local-currency Google feeds** (`google-de.xml`, `google-au.xml`, …): one file per
+currency in `LOCAL_CURRENCY_MARKETS`, named after the currency's representative
+country. They are registered in Merchant Center as **free listings only**, and the
+countries each one targets are set on the Merchant Center data source (`google-de`
+covers the euro area, `google-ch` also LI, `google-sn` also CI, `google-us` the
+countries sold in USD). FR and GB are closed markets: do not target them. If a
+market no longer returns its currency, its file is skipped and the log says so.
 
 Published URLs follow `https://<github-user>.github.io/aydier-feeds/<file>`, e.g.
 `https://<github-user>.github.io/aydier-feeds/google-us.xml`.
@@ -58,7 +67,7 @@ npm run generate          # writes public/*.xml and prints per-feed counts
 npm run typecheck         # optional: TypeScript check
 ```
 
-Expected output: `✓ google-us.xml — N rows … ok` for each of the 9 feeds.
+Expected output: `✓ google-us.xml — N rows … ok` for each feed.
 
 ## 3. Deploy (GitHub Actions + Pages)
 

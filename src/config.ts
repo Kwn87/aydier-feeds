@@ -19,6 +19,84 @@ export const MARKETS: Record<string, Market> = {
   GB: { country: 'GB', currency: 'GBP', language: 'en' },
 };
 
+/**
+ * Local-currency markets that only get a `google-<country>` feed: one feed per
+ * currency, keyed by the currency's representative country (same one as in the
+ * storefront's SUPPORTED_LOCALES). Shared currencies need a single feed: DE
+ * covers the euro area, CH also covers LI, SN also covers CI. Countries sold in
+ * USD use google-us. FR and GB are left out on purpose (closed markets).
+ * Which countries each feed targets is set on the Merchant Center data source.
+ */
+export const LOCAL_CURRENCY_MARKETS: Record<string, string> = {
+  AE: 'AED',
+  AO: 'AOA',
+  AR: 'ARS',
+  AU: 'AUD',
+  BD: 'BDT',
+  BR: 'BRL',
+  CH: 'CHF',
+  CL: 'CLP',
+  CM: 'XAF',
+  CO: 'COP',
+  CR: 'CRC',
+  CZ: 'CZK',
+  DE: 'EUR',
+  DK: 'DKK',
+  DO: 'DOP',
+  DZ: 'DZD',
+  EG: 'EGP',
+  ET: 'ETB',
+  GE: 'GEL',
+  GT: 'GTQ',
+  HK: 'HKD',
+  HU: 'HUF',
+  ID: 'IDR',
+  IL: 'ILS',
+  IN: 'INR',
+  JP: 'JPY',
+  KE: 'KES',
+  KH: 'KHR',
+  KZ: 'KZT',
+  LB: 'LBP',
+  LK: 'LKR',
+  MA: 'MAD',
+  MU: 'MUR',
+  MX: 'MXN',
+  MY: 'MYR',
+  MZ: 'MZN',
+  NG: 'NGN',
+  NI: 'NIO',
+  NO: 'NOK',
+  NP: 'NPR',
+  NZ: 'NZD',
+  PA: 'PAB',
+  PE: 'PEN',
+  PH: 'PHP',
+  PK: 'PKR',
+  PL: 'PLN',
+  PY: 'PYG',
+  RO: 'RON',
+  SA: 'SAR',
+  SE: 'SEK',
+  SG: 'SGD',
+  SN: 'XOF',
+  TH: 'THB',
+  TR: 'TRY',
+  TW: 'TWD',
+  TZ: 'TZS',
+  UA: 'UAH',
+  UG: 'UGX',
+  UY: 'UYU',
+  UZ: 'UZS',
+  VN: 'VND',
+  ZA: 'ZAR',
+  ZM: 'ZMW',
+};
+
+for (const [country, currency] of Object.entries(LOCAL_CURRENCY_MARKETS)) {
+  MARKETS[country] = { country, currency, language: 'en' };
+}
+
 /** Canonical storefront origin for product <link>s (see .env.example). */
 // `||` (not `??`) so an unset CI Variable — which arrives as '' — falls back too.
 export const SITE_URL = process.env.SITE_URL || 'https://aydier.com';
@@ -58,4 +136,12 @@ export const FEEDS: FeedConfig[] = [
   { id: 'meta', platform: 'meta', markets: ['US', 'CA', 'GB'] },
   // ChatGPT (OpenAI): CSV, US only — its standard upload targets the US.
   { id: 'openai-us', platform: 'openai', markets: ['US'] },
+  // Google free listings: one file per local currency (google-de, google-au, ...).
+  ...Object.keys(LOCAL_CURRENCY_MARKETS).map(
+    (country): FeedConfig => ({
+      id: `google-${country.toLowerCase()}`,
+      platform: 'google',
+      markets: [country],
+    }),
+  ),
 ];

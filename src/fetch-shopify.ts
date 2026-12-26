@@ -10,6 +10,10 @@ import type { Image, MarketPrice, MoneyAmount, Product, Variant } from './types'
 // `||` (not `??`) so an unset CI Variable — which arrives as '' — falls back too.
 const API_VERSION = process.env.SHOPIFY_API_VERSION || '2025-10';
 const PAGE_SIZE = 40; // products per page — conservative to stay under query cost.
+// Prices are fetched apart from the products, a few markets at a time: one query
+// carrying every market would exceed Shopify's per-query cost limit.
+const PRICE_PAGE_SIZE = 100;
+const PRICE_MARKETS_PER_QUERY = 5;
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -20,16 +24,31 @@ function requiredEnv(name: string): string {
 }
 
 // One contextualPricing alias per market, generated from MARKETS so adding a
-// market never requires touching this query. Alias = lowercased country code.
-function pricingAliases(): string {
-  return Object.values(MARKETS)
+// market never requires touching this query. The alias is prefixed because some
+// country codes are awkward as bare field names (e.g. 'id' for Indonesia).
+function priceAlias(country: string): string {
+  return `price_${country}`;
+}
+
+function buildPricesQuery(countries: string[]): string {
+  const aliases = countries
     .map(
-      (market) => `        ${market.country.toLowerCase()}: contextualPricing(context: { country: ${market.country} }) {
-          price { amount currencyCode }
-          compareAtPrice { amount currencyCode }
-        }`,
+      (country) => `      ${priceAlias(country)}: contextualPricing(context: { country: ${country} }) {
+        price { amount currencyCode }
+        compareAtPrice { amount currencyCode }
+      }`,
     )
     .join('\n');
+  return `
+query Prices($cursor: String) {
+  productVariants(first: ${PRICE_PAGE_SIZE}, after: $cursor, query: "product_status:active") {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+${aliases}
+    }
+  }
+}`;
 }
 
 function buildProductsQuery(): string {
@@ -62,7 +81,6 @@ query Products($cursor: String) {
           selectedOptions { name value }
           price
           compareAtPrice
-${pricingAliases()}
         }
       }
     }
@@ -99,7 +117,6 @@ interface RawVariant {
   selectedOptions: Array<{ name: string; value: string }>;
   price: string | null;
   compareAtPrice: string | null;
-  [marketAlias: string]: unknown; // us/ca/gb contextualPricing aliases
 }
 interface RawProduct {
   id: string;
@@ -115,13 +132,22 @@ interface RawProduct {
   images: { nodes: RawImage[] };
   variants: { nodes: RawVariant[] };
 }
-interface ProductsResponse {
-  data?: {
-    products: {
-      pageInfo: { hasNextPage: boolean; endCursor: string | null };
-      nodes: RawProduct[];
-    };
+interface PageInfo {
+  hasNextPage: boolean;
+  endCursor: string | null;
+}
+interface ProductsData {
+  products: { pageInfo: PageInfo; nodes: RawProduct[] };
+}
+interface PricesData {
+  productVariants: {
+    pageInfo: PageInfo;
+    // `id` plus one contextualPricing alias per requested market.
+    nodes: Array<{ id: string; [marketAlias: string]: unknown }>;
   };
+}
+interface GraphQlResponse<T> {
+  data?: T;
   errors?: Array<{ message: string; extensions?: { code?: string } }>;
 }
 
@@ -153,15 +179,6 @@ function toMoney(raw: RawMoney | null): MoneyAmount | null {
 }
 
 function normalizeVariant(raw: RawVariant): Variant {
-  const pricesByCountry: Record<string, MarketPrice> = {};
-  for (const market of Object.values(MARKETS)) {
-    const alias = market.country.toLowerCase();
-    const ctx = raw[alias] as RawContextualPrice | null | undefined;
-    pricesByCountry[market.country] = {
-      price: toMoney(ctx?.price ?? null),
-      compareAtPrice: toMoney(ctx?.compareAtPrice ?? null),
-    };
-  }
   return {
     id: numericId(raw.id),
     gid: raw.id,
@@ -174,7 +191,7 @@ function normalizeVariant(raw: RawVariant): Variant {
     weightGrams: toGrams(raw.inventoryItem?.measurement?.weight),
     image: raw.image ? { url: raw.image.url, altText: raw.image.altText } : null,
     selectedOptions: raw.selectedOptions ?? [],
-    pricesByCountry,
+    pricesByCountry: {}, // filled by fetchPrices
   };
 }
 
@@ -203,12 +220,12 @@ function normalizeProduct(raw: RawProduct): Product {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function runQuery(
+async function runQuery<T>(
   endpoint: string,
   token: string,
   query: string,
   cursor: string | null,
-): Promise<ProductsResponse['data']> {
+): Promise<T> {
   const maxAttempts = 5;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const response = await fetch(endpoint, {
@@ -232,7 +249,7 @@ async function runQuery(
       throw new Error(`Shopify API HTTP ${response.status}: ${await response.text()}`);
     }
 
-    const json = (await response.json()) as ProductsResponse;
+    const json = (await response.json()) as GraphQlResponse<T>;
     const throttled = json.errors?.some((e) => e.extensions?.code === 'THROTTLED');
     if (throttled) {
       if (attempt === maxAttempts) {
@@ -285,6 +302,35 @@ async function getAccessToken(domain: string): Promise<string> {
   return json.access_token;
 }
 
+// Fill `pricesByCountry` on every variant, a few markets per query.
+async function fetchPrices(endpoint: string, token: string, products: Product[]): Promise<void> {
+  const variants = new Map(products.flatMap((p) => p.variants).map((v) => [v.gid, v]));
+  const countries = Object.values(MARKETS).map((market) => market.country);
+
+  for (let i = 0; i < countries.length; i += PRICE_MARKETS_PER_QUERY) {
+    const batch = countries.slice(i, i + PRICE_MARKETS_PER_QUERY);
+    const query = buildPricesQuery(batch);
+    let cursor: string | null = null;
+    let hasNext = true;
+    while (hasNext) {
+      const data: PricesData = await runQuery<PricesData>(endpoint, token, query, cursor);
+      for (const node of data.productVariants.nodes) {
+        const variant = variants.get(node.id);
+        if (!variant) continue;
+        for (const country of batch) {
+          const ctx = node[priceAlias(country)] as RawContextualPrice | null | undefined;
+          variant.pricesByCountry[country] = {
+            price: toMoney(ctx?.price ?? null),
+            compareAtPrice: toMoney(ctx?.compareAtPrice ?? null),
+          };
+        }
+      }
+      ({ hasNextPage: hasNext, endCursor: cursor } = data.productVariants.pageInfo);
+      await sleep(300); // gentle pacing between pages
+    }
+  }
+}
+
 /** Fetch every ACTIVE product with per-market presentment pricing. */
 export async function fetchAllProducts(): Promise<Product[]> {
   const domain = requiredEnv('SHOPIFY_STORE_DOMAIN').replace(/^https?:\/\//, '');
@@ -297,8 +343,8 @@ export async function fetchAllProducts(): Promise<Product[]> {
   let hasNext = true;
 
   while (hasNext) {
-    const data = await runQuery(endpoint, token, query, cursor);
-    const page = data!.products;
+    const data: ProductsData = await runQuery<ProductsData>(endpoint, token, query, cursor);
+    const page = data.products;
     for (const node of page.nodes) {
       products.push(normalizeProduct(node));
     }
@@ -307,5 +353,6 @@ export async function fetchAllProducts(): Promise<Product[]> {
     if (hasNext) await sleep(500); // gentle pacing between pages
   }
 
+  await fetchPrices(endpoint, token, products);
   return products;
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FEEDS, MARKETS } from './config';
+import { FEEDS, LOCAL_CURRENCY_MARKETS, MARKETS } from './config';
 import { fetchAllProducts } from './fetch-shopify';
 import { buildGoogleFeed } from './generators/google';
 import { buildMetaFeed } from './generators/meta';
@@ -63,6 +63,18 @@ async function main(): Promise<void> {
     } else {
       ({ xml: content, items } =
         feed.platform === 'google' ? buildGoogleFeed(products, feed) : buildMetaFeed(products, feed));
+    }
+
+    // A local-currency feed whose market lost its currency in Shopify (or was
+    // closed) would advertise a price the site no longer shows: skip that file.
+    const localCurrency = LOCAL_CURRENCY_MARKETS[feed.markets[0] ?? ''];
+    if (
+      feed.markets.length === 1 &&
+      localCurrency &&
+      items.some((item) => !String(item.price ?? '').endsWith(` ${localCurrency}`))
+    ) {
+      console.log(`✗ ${fileName} — skipped: prices are not all in ${localCurrency}`);
+      continue;
     }
 
     writeFileSync(join(OUT_DIR, fileName), content, 'utf8');

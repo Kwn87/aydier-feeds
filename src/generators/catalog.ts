@@ -78,7 +78,13 @@ function variantDetail(variant: Variant): string {
     .join(' / ');
 }
 
+// ISO 4217 currencies without a minor unit: written without decimals.
+const ZERO_DECIMAL = new Set(['CLP', 'JPY', 'PYG', 'UGX', 'VND', 'XAF', 'XOF']);
+
 export function formatMoney(money: MoneyAmount): string {
+  if (ZERO_DECIMAL.has(money.currencyCode)) {
+    return `${Number(money.amount).toFixed(0)} ${money.currencyCode}`;
+  }
   // Google/Meta expect "<amount> <currency>", e.g. "49.99 USD". Shopify returns
   // amounts like "72.0" for CAD → toFixed(2) normalizes to "72.00".
   return `${Number(money.amount).toFixed(2)} ${money.currencyCode}`;
