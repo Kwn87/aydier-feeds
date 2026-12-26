@@ -37,6 +37,11 @@ covers the euro area, `google-ch` also LI, `google-sn` also CI, `google-us` the
 countries sold in USD). FR and GB are closed markets: do not target them. If a
 market no longer returns its currency, its file is skipped and the log says so.
 
+**Spanish Google feeds** (`google-us-es.xml`, `google-mx-es.xml`, …): the markets in
+`SPANISH_MARKETS` again, with the storefront's Spanish texts and `/es` links. Texts
+come from the Storefront API (`SHOPIFY_STOREFRONT_PUBLIC_TOKEN`, the site's public
+token; without it these files are skipped); an untranslated product is left out.
+
 Published URLs follow `https://<github-user>.github.io/aydier-feeds/<file>`, e.g.
 `https://<github-user>.github.io/aydier-feeds/google-us.xml`.
 

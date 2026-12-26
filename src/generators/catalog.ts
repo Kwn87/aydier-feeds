@@ -107,7 +107,8 @@ function productLink(
   // ?currency= matches the storefront's locale resolver so the landing page shows
   // the same currency (and therefore the same price) the feed advertises.
   params.set('currency', market.currency);
-  return `${SITE_URL}/products/${product.handle}?${params.toString()}`;
+  const prefix = market.language === 'en' ? '' : `/${market.language}`;
+  return `${SITE_URL}${prefix}/products/${product.handle}?${params.toString()}`;
 }
 
 // The variant's own image (e.g. a size visual) leads the additional images, so
@@ -191,15 +192,43 @@ export function buildFeedItem(
   return item;
 }
 
+// The product with its texts in `language`, or null when it is not translated.
+// Custom labels derive from tags, which are not translated, so they stay stable.
+function translate(product: Product, language: string): Product | null {
+  const texts = product.translations[language];
+  if (!texts) return null;
+  return {
+    ...product,
+    title: texts.title,
+    descriptionHtml: texts.descriptionHtml,
+    productType: texts.productType,
+    variants: product.variants.map((v) => ({
+      ...v,
+      // Keep the original axis names: Shopify also translates its hidden default
+      // option ("Title: Default"), which must stay recognizable as such.
+      selectedOptions: v.selectedOptions.map((option, i) =>
+        DEFAULT_OPTION_NAMES.has(option.name)
+          ? option
+          : { ...option, value: texts.optionsByVariant[v.gid]?.[i]?.value ?? option.value },
+      ),
+    })),
+  };
+}
+
 // Expands products into feed rows: one per (product × variant × market), honoring
 // the feed's optional exclusion filter.
 export function assembleItems(products: Product[], feed: FeedConfig): FeedItem[] {
-  const markets = feed.markets.map((key) => MARKETS[key]).filter((m): m is Market => Boolean(m));
+  const markets = feed.markets
+    .map((key) => MARKETS[key])
+    .filter((m): m is Market => Boolean(m))
+    .map((m) => (feed.language ? { ...m, language: feed.language } : m));
   const multiMarket = markets.length > 1;
   const items: FeedItem[] = [];
 
-  for (const product of products) {
-    if (feed.filter && !feed.filter(product)) continue;
+  for (const source of products) {
+    if (feed.filter && !feed.filter(source)) continue;
+    const product = feed.language ? translate(source, feed.language) : source;
+    if (!product) continue;
     const multiVariant = hasRealVariants(product);
     for (const variant of product.variants) {
       for (const market of markets) {

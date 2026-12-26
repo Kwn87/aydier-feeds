@@ -97,6 +97,15 @@ for (const [country, currency] of Object.entries(LOCAL_CURRENCY_MARKETS)) {
   MARKETS[country] = { country, currency, language: 'en' };
 }
 
+/**
+ * Markets that also get a Spanish feed (`google-<country>-es`): the US for its
+ * Spanish speakers (google-us-es also serves EC and SV), DE for its euro prices
+ * (google-de-es targets Spain only), and the Latin American currencies.
+ */
+export const SPANISH_MARKETS = [
+  'US', 'DE', 'MX', 'AR', 'CL', 'CO', 'PE', 'GT', 'CR', 'DO', 'NI', 'PA', 'PY', 'UY',
+];
+
 /** Canonical storefront origin for product <link>s (see .env.example). */
 // `||` (not `??`) so an unset CI Variable — which arrives as '' — falls back too.
 export const SITE_URL = process.env.SITE_URL || 'https://aydier.com';
@@ -142,6 +151,15 @@ export const FEEDS: FeedConfig[] = [
       id: `google-${country.toLowerCase()}`,
       platform: 'google',
       markets: [country],
+    }),
+  ),
+  // Same prices, Spanish texts and /es links.
+  ...SPANISH_MARKETS.map(
+    (country): FeedConfig => ({
+      id: `google-${country.toLowerCase()}-es`,
+      platform: 'google',
+      markets: [country],
+      language: 'es',
     }),
   ),
 ];

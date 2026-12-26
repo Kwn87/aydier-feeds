@@ -23,6 +23,12 @@ export interface FeedConfig {
   platform: Platform;
   /** Keys into MARKETS. */
   markets: string[];
+  /**
+   * Content language when it differs from the market's own ('es'): texts come from
+   * the storefront translations and links point to the /es pages. A product without
+   * a translation is left out of the feed.
+   */
+  language?: string;
   /** Optional exclusion predicate — return false to drop a product from this feed. */
   filter?: (product: Product) => boolean;
 }
@@ -36,6 +42,15 @@ export interface MoneyAmount {
 export interface MarketPrice {
   price: MoneyAmount | null;
   compareAtPrice: MoneyAmount | null;
+}
+
+/** A product's texts in one storefront language. */
+export interface ProductTranslation {
+  title: string;
+  descriptionHtml: string;
+  productType: string | null;
+  /** Translated options keyed by variant gid. */
+  optionsByVariant: Record<string, Variant['selectedOptions']>;
 }
 
 export interface Image {
@@ -78,4 +93,6 @@ export interface Product {
   featuredImage: Image | null;
   images: Image[];
   variants: Variant[];
+  /** Translated texts keyed by language code (e.g. 'es'). */
+  translations: Record<string, ProductTranslation>;
 }

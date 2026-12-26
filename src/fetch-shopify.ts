@@ -1,4 +1,4 @@
-import { MARKETS } from './config';
+import { FEEDS, MARKETS } from './config';
 import type { Image, MarketPrice, MoneyAmount, Product, Variant } from './types';
 
 // ---------------------------------------------------------------------------
@@ -213,6 +213,7 @@ function normalizeProduct(raw: RawProduct): Product {
       : null,
     images,
     variants: (raw.variants?.nodes ?? []).map(normalizeVariant),
+    translations: {}, // filled by fetchTranslations
   };
 }
 
@@ -222,7 +223,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function runQuery<T>(
   endpoint: string,
-  token: string,
+  auth: Record<string, string>,
   query: string,
   cursor: string | null,
 ): Promise<T> {
@@ -232,7 +233,7 @@ async function runQuery<T>(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': token,
+        ...auth,
       },
       body: JSON.stringify({ query, variables: { cursor } }),
     });
@@ -313,7 +314,7 @@ async function fetchPrices(endpoint: string, token: string, products: Product[])
     let cursor: string | null = null;
     let hasNext = true;
     while (hasNext) {
-      const data: PricesData = await runQuery<PricesData>(endpoint, token, query, cursor);
+      const data: PricesData = await runQuery<PricesData>(endpoint, { 'X-Shopify-Access-Token': token }, query, cursor);
       for (const node of data.productVariants.nodes) {
         const variant = variants.get(node.id);
         if (!variant) continue;
@@ -331,6 +332,67 @@ async function fetchPrices(endpoint: string, token: string, products: Product[])
   }
 }
 
+interface TranslationsData {
+  products: {
+    pageInfo: PageInfo;
+    nodes: Array<{
+      id: string;
+      title: string;
+      descriptionHtml: string;
+      productType: string | null;
+      variants: { nodes: Array<{ id: string; selectedOptions: Variant['selectedOptions'] }> };
+    }>;
+  };
+}
+
+// Fill `translations` for one language. Read from the Storefront API with the
+// site's public token: it returns exactly the texts the site shows, and the Admin
+// app has no translations scope. A text identical to the English one means the
+// product is not translated, so it is left out.
+async function fetchTranslations(
+  domain: string,
+  language: string,
+  products: Product[],
+): Promise<void> {
+  const auth = {
+    'X-Shopify-Storefront-Access-Token': requiredEnv('SHOPIFY_STOREFRONT_PUBLIC_TOKEN'),
+  };
+  const byGid = new Map(products.map((p) => [p.gid, p]));
+  const query = `
+query Translations($cursor: String) @inContext(language: ${language.toUpperCase()}) {
+  products(first: 50, after: $cursor) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+      title
+      descriptionHtml
+      productType
+      variants(first: 100) { nodes { id selectedOptions { name value } } }
+    }
+  }
+}`;
+  const endpoint = `https://${domain}/api/${API_VERSION}/graphql.json`;
+  let cursor: string | null = null;
+  let hasNext = true;
+  while (hasNext) {
+    const data: TranslationsData = await runQuery<TranslationsData>(endpoint, auth, query, cursor);
+    for (const node of data.products.nodes) {
+      const product = byGid.get(node.id);
+      if (!product || node.title === product.title) continue;
+      product.translations[language] = {
+        title: node.title,
+        descriptionHtml: node.descriptionHtml,
+        productType: node.productType,
+        optionsByVariant: Object.fromEntries(
+          node.variants.nodes.map((v) => [v.id, v.selectedOptions]),
+        ),
+      };
+    }
+    ({ hasNextPage: hasNext, endCursor: cursor } = data.products.pageInfo);
+    await sleep(300);
+  }
+}
+
 /** Fetch every ACTIVE product with per-market presentment pricing. */
 export async function fetchAllProducts(): Promise<Product[]> {
   const domain = requiredEnv('SHOPIFY_STORE_DOMAIN').replace(/^https?:\/\//, '');
@@ -343,7 +405,7 @@ export async function fetchAllProducts(): Promise<Product[]> {
   let hasNext = true;
 
   while (hasNext) {
-    const data: ProductsData = await runQuery<ProductsData>(endpoint, token, query, cursor);
+    const data: ProductsData = await runQuery<ProductsData>(endpoint, { 'X-Shopify-Access-Token': token }, query, cursor);
     const page = data.products;
     for (const node of page.nodes) {
       products.push(normalizeProduct(node));
@@ -354,5 +416,14 @@ export async function fetchAllProducts(): Promise<Product[]> {
   }
 
   await fetchPrices(endpoint, token, products);
+  for (const language of new Set(FEEDS.flatMap((feed) => feed.language ?? []))) {
+    try {
+      await fetchTranslations(domain, language, products);
+    } catch (error) {
+      // Translated feeds are an add-on: never take the main feeds down with them.
+      console.log(`✗ translations '${language}' unavailable: ${String(error)}`);
+      for (const product of products) delete product.translations[language];
+    }
+  }
   return products;
 }

@@ -77,6 +77,11 @@ async function main(): Promise<void> {
       continue;
     }
 
+    if (items.length === 0) {
+      console.log(`✗ ${fileName} — skipped: no rows`);
+      continue;
+    }
+
     writeFileSync(join(OUT_DIR, fileName), content, 'utf8');
 
     const result = validateFeed(items, feed.platform);

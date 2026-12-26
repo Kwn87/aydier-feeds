@@ -43,6 +43,8 @@ jobs:
           SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
           # Legacy admin custom app — a static shpat_ token (used directly if set):
           SHOPIFY_ADMIN_ACCESS_TOKEN: ${{ secrets.SHOPIFY_ADMIN_ACCESS_TOKEN }}
+          # The storefront's public token (translated feeds):
+          SHOPIFY_STOREFRONT_PUBLIC_TOKEN: ${{ secrets.SHOPIFY_STOREFRONT_PUBLIC_TOKEN }}
           # Optional overrides (fall back to code defaults when unset):
           SHOPIFY_API_VERSION: ${{ vars.SHOPIFY_API_VERSION }}
           SITE_URL: ${{ vars.SITE_URL }}

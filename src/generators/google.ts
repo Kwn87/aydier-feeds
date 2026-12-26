@@ -10,10 +10,11 @@ export function buildGoogleFeed(
 ): { xml: string; items: FeedItem[] } {
   const items = assembleItems(products, feed);
   const scope = feedScope(feed);
+  const language = feed.language ?? 'en';
   const xml = serializeXml({
-    title: `${STORE_NAME} (${scope} / en)`,
+    title: `${STORE_NAME} (${scope} / ${language})`,
     link: SITE_URL,
-    description: `${STORE_NAME} product feed for Google — ${scope} / en`,
+    description: `${STORE_NAME} product feed for Google — ${scope} / ${language}`,
     fields: GOOGLE_FIELDS,
     items,
   });
